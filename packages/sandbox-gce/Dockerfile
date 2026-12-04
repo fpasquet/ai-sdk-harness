@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The image of the sandbox service, published to Docker Hub by the release workflow: deploy it on
 # Cloud Run as it is. Node.js and the package, nothing else: the sandboxes are machines of their own.
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
 
 # A version from npm, or a tarball of the build context, which the CI builds the image from.
 # The service never runs npm: its installation is the last thing that needs it.
