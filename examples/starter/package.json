@@ -8,12 +8,12 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@ai-sdk/harness": "^1.0.188",
-    "@ai-sdk/harness-claude-code": "^1.0.192",
+    "@ai-sdk/harness": "^1.0.195",
+    "@ai-sdk/harness-claude-code": "^1.0.199",
     "ai-sdk-sandbox-sbx": "^0.2.4"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "typescript": "^6.0.3"
   },
   "engines": {
