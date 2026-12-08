@@ -23,7 +23,10 @@ const PROXY_VARIABLES = [
   'no_proxy',
 ];
 
-/** The models of a subagent written for Claude Code, which name no Codex model: Codex's default. */
+/**
+ * The models of a subagent written for Claude Code, which name no Codex model: Codex's default. A
+ * Claude model id (`claude-…`) is one too.
+ */
 const CLAUDE_CODE_MODELS = new Set(['haiku', 'inherit', 'opus', 'sonnet']);
 
 /**
@@ -144,11 +147,13 @@ function sortedKeys(value: unknown): unknown {
 
 /**
  * An agent file of Codex. It has no list of tools: a subagent has the main agent's, whatever its
- * `tools` say.
+ * `tools` say; nor an effort of Claude Code, whose levels are not Codex's: it has the main agent's.
  */
 function subagentFile(subagent: PluginSubagent): SessionFile {
   const model =
-    subagent.model === undefined || CLAUDE_CODE_MODELS.has(subagent.model)
+    subagent.model === undefined ||
+    CLAUDE_CODE_MODELS.has(subagent.model) ||
+    subagent.model.startsWith('claude-')
       ? undefined
       : subagent.model;
   return {

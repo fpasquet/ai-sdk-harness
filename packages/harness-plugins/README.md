@@ -100,7 +100,7 @@ export const acme = definePlugin({
 | **files**       | in the sandbox               |     ✅      |  ✅   |
 
 ¹ As instructions, a rule with `paths` saying which files it is for.
-² Without the subagent's `tools`: [Subagents on Codex](#subagents-on-codex).
+² Without the subagent's `tools` nor its `effort`: [Subagents on Codex](#subagents-on-codex).
 ³ Commands only, given to the adapter by `pluginHarnessSettings('codex', plugins)`: [Hooks on Codex](#hooks-on-codex).
 ⁴ Under the sandbox's `$HOME`, each one run only in the sessions that have it, commands only; prompts too when each session has a sandbox of its own: [Hooks on Claude Code](#hooks-on-claude-code).
 ⁵ Under the sandbox's `$HOME`, which the sessions of the sandbox share: [Subagents on Claude Code](#subagents-on-claude-code).
@@ -468,7 +468,7 @@ The package imports `@ai-sdk/mcp` itself, at run time, out of a bundler's sight:
 
 ### Subagents on Claude Code
 
-Claude Code reads the subagents of plugins from `.claude/agents/<name>.md` under the sandbox's `$HOME`, where `withPlugins()` writes them, with `description`, `tools` and `model` in their head and `instructions` as their prompt. `@ai-sdk/harness-claude-code` 1.0.180 and later has Claude Code read the user's settings alone, the skills the adapter writes beside them included, and not the session's `.claude/`.
+Claude Code reads the subagents of plugins from `.claude/agents/<name>.md` under the sandbox's `$HOME`, where `withPlugins()` writes them, with `description`, `tools`, `model` and `effort` in their head and `instructions` as their prompt. Without a `model` or an `effort`, a subagent runs with the main agent's; an `effort` is one of `low`, `medium`, `high`, `xhigh` and `max`, among those its model accepts. `@ai-sdk/harness-claude-code` 1.0.180 and later has Claude Code read the user's settings alone, the skills the adapter writes beside them included, and not the session's `.claude/`.
 
 - The sessions of a sandbox share them: the last one to start or resume decides which subagents there are. In a sandbox shared by agents with other plugins, an agent may see a subagent of another's, or miss one of its own until its next session. A Codex session leaves them alone.
 - A subagent the plugins did not write, of the same name, is never overwritten: the session fails to start, and says which file is in the way.
@@ -501,9 +501,9 @@ const agent = new HarnessAgent(
 
 ### Subagents on Codex
 
-Codex reads its subagents from agent files, `.codex/agents/<name>.toml` in the session's working directory, where `withPlugins()` writes them: `instructions` as `developer_instructions`, and `model` unless it is `inherit` or a Claude Code alias (`sonnet`, `opus`, `haiku`), which name no Codex model. Codex reads that directory in a project it trusts, and trusts the session's on its own: its app server does so when a thread has full access to the working directory, as the harness always asks.
+Codex reads its subagents from agent files, `.codex/agents/<name>.toml` in the session's working directory, where `withPlugins()` writes them: `instructions` as `developer_instructions`, and `model` unless it is `inherit`, a Claude Code alias (`sonnet`, `opus`, `haiku`) or a Claude model id (`claude-…`), which name no Codex model. Codex reads that directory in a project it trusts, and trusts the session's on its own: its app server does so when a thread has full access to the working directory, as the harness always asks.
 
-- A Codex subagent has the main agent's tools: Codex has no list of tools per agent, and `tools` is left out. Its MCP servers and its sandbox are the main agent's too.
+- A Codex subagent has the main agent's tools: Codex has no list of tools per agent, and `tools` is left out. It has the main agent's effort too: `effort` is left out. Its MCP servers and its sandbox are the main agent's too.
 - Trusting the project, Codex also reads the rest of the session's `.codex/` — the repository's own configuration, if it has one —, as it would for a developer who trusted it.
 
 ### Hooks on Codex

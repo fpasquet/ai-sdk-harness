@@ -77,6 +77,12 @@ export interface PluginHook {
   requires?: string[];
 }
 
+/**
+ * The reasoning effort of a subagent: `low`, `medium`, `high`, `xhigh` or `max`, from the lightest
+ * to the deepest.
+ */
+export type PluginSubagentEffort = 'high' | 'low' | 'max' | 'medium' | 'xhigh';
+
 /** A subagent: a specialist the main agent hands a task to, with instructions of its own. */
 export interface PluginSubagent {
   /** A kebab-case slug, the name the agent delegates to. */
@@ -92,9 +98,15 @@ export interface PluginSubagent {
   tools?: string[];
   /**
    * Its model, in the runtime's own terms (`sonnet`, `haiku`, `inherit`…). Codex leaves out
-   * `inherit` and the Claude Code aliases, and runs the subagent on its default model.
+   * `inherit`, the Claude Code aliases and the Claude model ids (`claude-…`), and runs the subagent
+   * on its default model.
    */
   model?: string;
+  /**
+   * Its reasoning effort, among those its model accepts: the main agent's when absent. Claude Code
+   * only: a Codex subagent runs with the main agent's effort.
+   */
+  effort?: PluginSubagentEffort;
   /**
    * What it needs to work, by catalog id (`tool:search`, `mcp-server:context7`, or
    * `<plugin>/<kind>:<name>`): selecting it in a catalog selects them too.

@@ -267,6 +267,7 @@ export const subagentFields = {
   instructions: z.string(),
   tools: z.array(text).optional(),
   model: text.optional(),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   requires,
 };
 

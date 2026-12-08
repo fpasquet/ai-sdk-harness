@@ -54,6 +54,7 @@ export type {
   PluginRule,
   PluginSkill,
   PluginSubagent,
+  PluginSubagentEffort,
   PluginTool,
   ResolvedMcpServer,
   SecretValue,

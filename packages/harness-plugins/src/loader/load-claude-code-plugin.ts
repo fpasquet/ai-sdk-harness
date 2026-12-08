@@ -7,6 +7,7 @@ import type {
   PluginMcpServer,
   PluginSkill,
   PluginSubagent,
+  PluginSubagentEffort,
 } from '../definitions/plugin.js';
 import type { FrontmatterValue } from '../utils/frontmatter.js';
 import type { DirectoryFile } from './plugin-directory.js';
@@ -133,9 +134,16 @@ async function readSubagents(root: string, extra: unknown): Promise<PluginSubage
       instructions: body,
       ...(tools !== undefined && { tools }),
       ...(typeof data.model === 'string' && { model: data.model }),
+      ...(isSubagentEffort(data.effort) && { effort: data.effort }),
     };
   });
 }
+
+const SUBAGENT_EFFORTS: readonly unknown[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** An effort Claude Code knows: another value in a subagent's head is left out, as Claude Code does. */
+const isSubagentEffort = (value: unknown): value is PluginSubagentEffort =>
+  SUBAGENT_EFFORTS.includes(value);
 
 async function readSkills(root: string): Promise<PluginSkill[]> {
   const files = await listFiles(join(root, 'skills'));
