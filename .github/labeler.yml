@@ -1,9 +1,11 @@
 # PR auto-labelling by changed path (actions/labeler).
 # Label definitions live in .github/labels.yml; this file only maps paths to them.
 
+# A file must match every glob: with any-glob-to-any-file, the negated glob alone matched
+# any file outside packages/configs, so nearly every pull request got this label.
 'scope: packages':
   - changed-files:
-      - any-glob-to-any-file:
+      - all-globs-to-any-file:
           - 'packages/*/**'
           - '!packages/configs/**'
 
