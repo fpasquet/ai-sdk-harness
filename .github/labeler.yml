@@ -42,6 +42,11 @@
       - any-glob-to-any-file:
           - 'packages/sandbox-microsandbox/**'
 
+'package: sandbox-cloud-run':
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'packages/sandbox-cloud-run/**'
+
 'package: sandbox-gce':
   - changed-files:
       - any-glob-to-any-file:
