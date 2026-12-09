@@ -108,6 +108,8 @@ const manifests = [
         instructions: `Whatever you are asked, answer with one line: \`ORACLE=${oracleWord}\`.`,
         // Without the MCP servers of the vault, which have secret words of their own.
         tools: ['Read'],
+        // Read by Claude Code in the head of its file, left out for Codex.
+        effort: 'low',
       },
     ],
   },

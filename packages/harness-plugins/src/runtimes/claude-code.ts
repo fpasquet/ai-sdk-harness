@@ -200,6 +200,7 @@ function subagentFile(subagent: PluginSubagent): SessionFile {
         description: subagent.description,
         tools: subagent.tools?.join(', '),
         model: subagent.model,
+        effort: subagent.effort,
       },
       subagent.instructions,
     ),

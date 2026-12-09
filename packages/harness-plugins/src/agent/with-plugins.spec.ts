@@ -54,6 +54,7 @@ const reviewer: Plugin = {
       instructions: 'Find the flaws.',
       tools: ['Read'],
       model: 'haiku',
+      effort: 'low',
     },
   ],
 };
@@ -324,7 +325,7 @@ describe('the session files', () => {
     );
     expect(await exists(join(sandbox.directory, '.claude'))).toBe(false);
     expect(await readFile(join(sandbox.home, '.claude/agents/critic.md'), 'utf8')).toBe(
-      '---\nname: "critic"\ndescription: "Criticises."\ntools: "Read"\nmodel: "haiku"\n---\n\nFind the flaws.\n',
+      '---\nname: "critic"\ndescription: "Criticises."\ntools: "Read"\nmodel: "haiku"\neffort: "low"\n---\n\nFind the flaws.\n',
     );
     expect(await read('.ai-sdk-harness/plugins/guard/guard.sh')).toBe('#!/bin/sh\nexit 0\n');
     expect((await stat(join(root, 'guard.sh'))).mode & 0o111).not.toBe(0);
@@ -462,16 +463,26 @@ describe('the session files', () => {
           instructions: 'Write the plan.\nThen stop.',
           model: 'gpt-5.5',
         },
+        {
+          name: 'drafter',
+          description: 'Drafts.',
+          instructions: 'Draft it.',
+          model: 'claude-opus-4-5',
+          effort: 'max',
+        },
       ],
     };
     await onSession([reviewer, planner], codex);
-    // No list of tools, and no Claude Code model alias: Codex has neither.
+    // No list of tools, no Claude model (alias or id) and no effort of Claude Code: Codex has none.
     expect(await read('.codex/agents/critic.toml')).toBe(
       'name = "critic"\ndescription = "Criticises."\ndeveloper_instructions = "Find the flaws."\n',
     );
     expect(await read('.codex/agents/planner.toml')).toBe(
       'name = "planner"\ndescription = "Plans \\"big\\" changes."\n' +
         'developer_instructions = "Write the plan.\\nThen stop."\nmodel = "gpt-5.5"\n',
+    );
+    expect(await read('.codex/agents/drafter.toml')).toBe(
+      'name = "drafter"\ndescription = "Drafts."\ndeveloper_instructions = "Draft it."\n',
     );
 
     // Resumed without the planner: its file goes, the critic's stays.

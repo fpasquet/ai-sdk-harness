@@ -46,6 +46,7 @@ describe('loadClaudeCodePlugin', () => {
           instructions: 'You write changelog entries.',
           tools: ['Read', 'Grep', 'Glob'],
           model: 'haiku',
+          effort: 'low',
         },
       ],
       skills: [

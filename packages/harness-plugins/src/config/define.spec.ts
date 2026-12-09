@@ -223,6 +223,14 @@ describe('defineItem', () => {
       },
       { kind: 'subagent', name: 'reviewer', description: 'd', instructions: 'i', tools: ['Read'] },
       {
+        kind: 'subagent',
+        name: 'deep-reviewer',
+        description: 'd',
+        instructions: 'i',
+        model: 'opus',
+        effort: 'max',
+      },
+      {
         kind: 'mcp-server',
         name: 'docs',
         type: 'stdio',
@@ -274,6 +282,15 @@ describe('defineItem', () => {
     expect(() => defineItem({ kind: 'hook', name: 'h', event: 'Stop' })).toThrow(
       'needs exactly one of command and prompt',
     );
+    expect(() =>
+      defineItem({
+        kind: 'subagent',
+        name: 's',
+        description: 'd',
+        instructions: 'i',
+        effort: 'extreme',
+      }),
+    ).toThrow('effort');
     expect(() => defineItem({ kind: 'widget' })).toThrow('kind: must be one of');
     expect(() => defineItem(null)).toThrow('kind: must be one of');
   });
