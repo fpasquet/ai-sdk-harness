@@ -15,12 +15,12 @@
     "typecheck": "fumadocs-mdx && tsc --noEmit --incremental false && tsc -p functions"
   },
   "dependencies": {
-    "fumadocs-core": "^16.19.5",
+    "fumadocs-core": "^16.19.8",
     "fumadocs-mdx": "^15.6.4",
-    "fumadocs-typescript": "^5.6.2",
-    "fumadocs-ui": "^16.19.5",
-    "lucide-react": "^1.77.0",
-    "mermaid": "^12.3.0",
+    "fumadocs-typescript": "^5.6.3",
+    "fumadocs-ui": "^16.19.8",
+    "lucide-react": "^1.85.0",
+    "mermaid": "^12.4.1",
     "next": "^16.4.6",
     "next-themes": "^0.4.6",
     "react": "^19.3.1",
@@ -28,22 +28,22 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261125.1",
+    "@cloudflare/workers-types": "^5.20261201.1",
     "@next/eslint-plugin-next": "^16.4.6",
     "@repo/build": "workspace:*",
     "@repo/eslint-config": "workspace:*",
     "@repo/prettier-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.2.18",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.7",
-    "eslint": "^10.14.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-better-tailwindcss": "^4.11.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "postcss": "^8.5.33",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
-    "wrangler": "^4.165.0"
+    "wrangler": "^4.170.0"
   }
 }
