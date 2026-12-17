@@ -572,6 +572,66 @@ describe('the sandboxes of the service', () => {
     await expect(sandboxes.describe('gone')).rejects.toMatchObject({ status: 404 });
   });
 
+  it('lists its sandboxes by name, leaving out the machines that are not its own', async () => {
+    const compute = computeOf();
+    const machines: Instance[] = [
+      {
+        ...sandbox('TERMINATED', { team: 'web' }),
+        name: 'sbx-b',
+        creationTimestamp: '2026-11-25T10:00:00.000-08:00',
+        lastStartTimestamp: '2026-11-25T10:00:20.000-08:00',
+      },
+      { ...sandbox('RUNNING', { 'ai-sdk-sandbox-name': 'a' }), name: 'sbx-pool-1a2b3c4d' },
+      // A sandbox of another service, of another prefix, in the same zone.
+      { ...sandbox('RUNNING'), name: 'other-c' },
+    ];
+    compute.listInstances.mockImplementation((_key: string, value: string) =>
+      Promise.resolve(value === 'sandbox' ? machines : []),
+    );
+
+    const { sandboxes, pool } = await sandboxesOf({ compute }).list();
+
+    expect(sandboxes).toEqual([
+      expect.objectContaining({ name: 'a', instance: 'sbx-pool-1a2b3c4d', fromPool: true }),
+      expect.objectContaining({
+        name: 'b',
+        instance: 'sbx-b',
+        status: 'TERMINATED',
+        creationTimestamp: '2026-11-25T10:00:00.000-08:00',
+        lastStartTimestamp: '2026-11-25T10:00:20.000-08:00',
+        fromPool: false,
+        labels: { team: 'web' },
+      }),
+    ]);
+    expect(pool).toEqual([]);
+    expect(compute.listInstances).toHaveBeenCalledWith('ai-sdk-sandbox', 'sandbox', {});
+    expect(compute.listInstances).toHaveBeenCalledWith('ai-sdk-sandbox', 'pool');
+  });
+
+  it('lists the sandboxes holding the labels asked for, and refuses invalid ones', async () => {
+    const compute = computeOf();
+    compute.listInstances.mockResolvedValue([
+      { ...sandbox('RUNNING', { env: 'prod' }), name: 'sbx-kept' },
+      // Compute Engine filters them: one it would not answer is left out all the same.
+      { ...sandbox('RUNNING', { env: 'dev' }), name: 'sbx-other' },
+    ]);
+    const sandboxes = sandboxesOf({ compute });
+
+    const listed = await sandboxes.list({ labels: { env: 'prod' } });
+
+    expect(listed.sandboxes.map(({ name }) => name)).toEqual(['kept']);
+    expect(listed.pool).toEqual([]);
+    expect(compute.listInstances.mock.calls).toEqual([
+      ['ai-sdk-sandbox', 'sandbox', { env: 'prod' }],
+    ]);
+    await expect(sandboxes.list({ labels: { 'ai-sdk-sandbox': 'pool' } })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(sandboxes.list({ labels: { Env: 'prod' } })).rejects.toMatchObject({
+      status: 400,
+    });
+  });
+
   it('says how long each step of a creation and of a resume took', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
@@ -1071,8 +1131,13 @@ describe('the warm pool', () => {
     let fingerprints = 0;
     const compute = computeOf();
     compute.getInstance.mockImplementation((name: string) => Promise.resolve(machines.get(name)));
-    compute.listInstances.mockImplementation((key: string, value: string) =>
-      Promise.resolve([...machines.values()].filter(({ labels }) => labels?.[key] === value)),
+    compute.listInstances.mockImplementation(
+      (key: string, value: string, more: Readonly<Record<string, string>> = {}) =>
+        Promise.resolve(
+          [...machines.values()].filter(({ labels }) =>
+            Object.entries({ ...more, [key]: value }).every(([k, v]) => labels?.[k] === v),
+          ),
+        ),
     );
     compute.insertInstance.mockImplementation((body: Record<string, unknown>) => {
       const name = body['name'] as string;
@@ -1464,6 +1529,59 @@ describe('the warm pool', () => {
     await sandboxes.delete('box');
 
     expect(compute.stopInstance).not.toHaveBeenCalled();
+  });
+
+  it('lists the machines of the pool no sandbox took, oldest first, apart from the sandboxes', async () => {
+    const old = hoursAgo(2);
+    const { compute } = zoneOf([
+      poolMachine('sbx-pool-new', 'deps-1', { creationTimestamp: hoursAgo(1) }),
+      poolMachine('sbx-pool-old', 'deps-1', {
+        creationTimestamp: old,
+        lastStartTimestamp: old,
+        scheduling: { provisioningModel: 'SPOT' },
+      }),
+      {
+        ...poolMachine('sbx-pool-ready', 'deps-1', { creationTimestamp: hoursAgo(0.1) }),
+        labels: {
+          ...poolMachine('sbx-pool-ready', 'deps-1').labels,
+          'ai-sdk-sandbox-prepared': 'true',
+        },
+      },
+      {
+        ...poolMachine('sbx-pool-gone', 'deps-1', { creationTimestamp: hoursAgo(30) }),
+        labels: {
+          ...poolMachine('sbx-pool-gone', 'deps-1').labels,
+          'ai-sdk-sandbox-retired': 'true',
+        },
+      },
+      poolMachine('other-pool-1', 'deps-1'),
+    ]);
+    const sandboxes = sandboxesOf({ compute });
+
+    const { pool } = await sandboxes.list();
+
+    expect(pool.map(({ instance }) => instance)).toEqual([
+      'sbx-pool-gone',
+      'sbx-pool-old',
+      'sbx-pool-new',
+      'sbx-pool-ready',
+    ]);
+    expect(pool[1]).toEqual({
+      instance: 'sbx-pool-old',
+      zone: 'z',
+      status: 'RUNNING',
+      creationTimestamp: old,
+      lastStartTimestamp: old,
+      provisioningModel: 'SPOT',
+      machineType: 'e2-standard-4',
+      image: 'default',
+      template: 'deps-1',
+      prepared: false,
+      retired: false,
+    });
+    expect(pool[0]).toMatchObject({ retired: true, prepared: false });
+    expect(pool[3]).toMatchObject({ retired: false, prepared: true });
+    expect((await sandboxes.list({ labels: { team: 'web' } })).pool).toEqual([]);
   });
 
   describe('prepared ahead of a sandbox', () => {

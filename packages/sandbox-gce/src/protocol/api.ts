@@ -161,6 +161,53 @@ export interface SandboxInfo {
 }
 
 /**
+ * A machine of the warm pool no sandbox took yet, booted from a template ahead of the creation that
+ * will take it: kept by `SANDBOX_WARM_POOL`, or prepared by `POST /v1/prepare` for a sandbox likely
+ * to come. Billed while it runs, as a sandbox is.
+ */
+export interface PoolMachineInfo {
+  /** The Compute Engine instance: `<prefix>pool-<hex>`, the name it keeps once a sandbox takes it. */
+  instance: string;
+  /** The zone of the machine. */
+  zone: string;
+  /** `PROVISIONING`, `RUNNING`, `TERMINATED` (a Spot machine taken back)… as Compute Engine says. */
+  status: string;
+  /** When the machine was made, an RFC 3339 timestamp: what its wait in the pool is counted from. */
+  creationTimestamp?: string;
+  /** When the machine last started: none before it first did. */
+  lastStartTimestamp?: string;
+  /** How it is billed: `SPOT`, or `STANDARD`. */
+  provisioningModel: 'SPOT' | 'STANDARD';
+  /** The machine type: `e2-standard-4`, `e2-custom-4-8192`… */
+  machineType: string;
+  /** The service's name of the image its template was made on: `default` and the like. */
+  image?: string;
+  /** The Compute Engine image of the template it booted from. */
+  template?: string;
+  /**
+   * Whether `POST /v1/prepare` booted it for a sandbox likely to come: deleted unused after 15
+   * minutes, where a machine kept by `SANDBOX_WARM_POOL` waits 24 hours.
+   */
+  prepared: boolean;
+  /** Whether it is on its way out: no creation takes it any more, and its deletion has started. */
+  retired: boolean;
+}
+
+/**
+ * The sandboxes of a service, and the machines of its warm pool: what `GET /v1/sandboxes` answers.
+ * Read from Compute Engine at each call: the service keeps no list of its own.
+ */
+export interface SandboxList {
+  /** Its sandboxes, running or stopped, by name, each as `GET /v1/sandboxes/:name` describes it. */
+  sandboxes: SandboxInfo[];
+  /**
+   * The machines of its warm pool no sandbox took yet, oldest first: none when the call filters by
+   * label, as they hold no caller's label until taken.
+   */
+  pool: PoolMachineInfo[];
+}
+
+/**
  * The `code` of the body of a 429 answered when a creation or a resume would run more sandboxes
  * than `SANDBOX_MAX_RUNNING`: a {@link CapacityRefusal}, with a `Retry-After` header.
  */

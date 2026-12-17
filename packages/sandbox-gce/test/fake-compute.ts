@@ -114,10 +114,13 @@ export class FakeCompute {
   private readonly server: Server;
   private operations = 0;
 
-  private readonly routes: [string, RegExp, (name: string, body: Json) => Promise<Answer>][] = [
+  private readonly routes: [
+    string,
+    RegExp,
+    (name: string, body: Json, query: URLSearchParams) => Promise<Answer>,
+  ][] = [
     ['GET', /\/zones\/[^/]+\/instances\/([^/]+)$/, (name) => Promise.resolve(this.get(name))],
-    // Every instance: they all carry the service's label.
-    ['GET', /\/zones\/[^/]+\/instances$/, () => Promise.resolve(this.list())],
+    ['GET', /\/zones\/[^/]+\/instances$/, (_, __, query) => Promise.resolve(this.list(query))],
     ['POST', /\/zones\/[^/]+\/instances$/, (_, body) => this.insert(body)],
     ['POST', /\/zones\/[^/]+\/instances\/([^/]+)\/stop$/, (name) => this.stop(name)],
     ['POST', /\/zones\/[^/]+\/instances\/([^/]+)\/start$/, (name) => this.start(name)],
@@ -183,7 +186,7 @@ export class FakeCompute {
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const path = new URL(request.url ?? '/', 'http://compute').pathname;
+    const { pathname: path, searchParams } = new URL(request.url ?? '/', 'http://compute');
     this.calls.push(`${request.method} ${path}`);
     const route = this.routes.find(
       ([method, pattern]) => method === request.method && pattern.test(path),
@@ -191,7 +194,7 @@ export class FakeCompute {
     const [status, body] =
       route === undefined
         ? [404, { error: { message: `no fake for ${path}` } }]
-        : await route[2](route[1].exec(path)?.[1] ?? '', await readBody(request));
+        : await route[2](route[1].exec(path)?.[1] ?? '', await readBody(request), searchParams);
     response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   }
 
@@ -200,8 +203,16 @@ export class FakeCompute {
     return [200, { name, status: 'DONE', selfLink: `${this.endpoint}/operations/${name}` }];
   }
 
-  private list(): Answer {
-    return [200, { items: [...this.instances.keys()].map((name) => this.get(name)[1]) }];
+  /**
+   * The instances holding every label of the query's `filter`, as Compute Engine reads
+   * `labels.<key> = "<value>"`, one expression or several in parentheses: every instance without.
+   */
+  private list(query: URLSearchParams): Answer {
+    const wanted = [...(query.get('filter') ?? '').matchAll(/labels\.([\w-]+) = "([^"]*)"/g)];
+    const items = [...this.instances.values()]
+      .filter(({ labels }) => wanted.every(([, key = '', value]) => labels[key] === value))
+      .map(({ name }) => this.get(name)[1]);
+    return [200, { items }];
   }
 
   private get(name: string): Answer {
