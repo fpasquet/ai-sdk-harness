@@ -11,6 +11,7 @@ import { SandboxServiceClient } from '../src/client/transport/sandbox-service-cl
 import {
   createGceNetworkSandboxSession,
   deleteGceSandboxTemplate,
+  listGceSandboxes,
   resumeGceNetworkSandboxSession,
 } from '../src/index.js';
 
@@ -23,6 +24,8 @@ const url = process.env['GCE_SANDBOX_URL'];
 const auth = (process.env['GCE_SANDBOX_AUTH'] ?? 'gcloud') as GceAuth;
 const run = randomBytes(3).toString('hex');
 const sessions: GceNetworkSandboxSession[] = [];
+/** The labels of the first sandbox, which a listing filters on. */
+const labels = { 'e2e-run': run };
 /** The setup of a template of its own, deleted by the test that makes it. */
 const setup = [`echo ${run} > "$HOME/setup.txt"`];
 const template: HarnessV1SandboxTemplate = {
@@ -54,7 +57,7 @@ describe.skipIf(url === undefined)('a sandbox on Compute Engine', () => {
   });
 
   it('boots a machine of its own, and runs commands as its user', async () => {
-    session = await createGceNetworkSandboxSession({ ...options, sandboxId: `e2e-${run}` });
+    session = await createGceNetworkSandboxSession({ ...options, sandboxId: `e2e-${run}`, labels });
     sessions.push(session);
 
     const { stdout, stderr, exitCode } = await session.run({
@@ -164,9 +167,25 @@ describe.skipIf(url === undefined)('a sandbox on Compute Engine', () => {
     expect(stdout).toContain('Hello from Docker!');
   });
 
-  it('is stopped with its disk, and resumed on it', async () => {
+  it('lists the sandboxes of the service, and those holding a label only', async () => {
+    const { sandboxes } = await listGceSandboxes({ ...options, labels });
+    const all = await listGceSandboxes(options);
+
+    expect(sandboxes.map(({ name }) => name)).toEqual([session.id]);
+    expect(sandboxes[0]?.status).toBe('RUNNING');
+    expect(sandboxes[0]?.labels).toMatchObject(labels);
+    expect(sandboxes[0]?.lastStartTimestamp).toBeDefined();
+    expect(all.sandboxes.map(({ name }) => name)).toContain(session.id);
+  });
+
+  it('is stopped with its disk, listed stopped, and resumed on it', async () => {
     await session.writeTextFile({ path: 'kept.txt', content: 'kept' });
     await session.stop();
+
+    // Compute Engine may still be stopping it when stop() returns: listed as it is, never running.
+    const { sandboxes } = await listGceSandboxes({ ...options, labels });
+    expect(sandboxes.map(({ name }) => name)).toEqual([session.id]);
+    expect(['STOPPING', 'TERMINATED']).toContain(sandboxes[0]?.status);
 
     const resumed = await resumeGceNetworkSandboxSession({ ...options, sandboxId: session.id });
 
