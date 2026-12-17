@@ -8,10 +8,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { FakeService } from '../test/fake-service.js';
 import type { GitServer } from '../test/git-server.js';
+import type { SandboxList } from './protocol/api.js';
 
 import { startFakeService } from '../test/fake-service.js';
 import { readRules, startGitServer } from '../test/git-server.js';
-import { createGceNetworkSandboxSession } from './index.js';
+import { createGceNetworkSandboxSession, listGceSandboxes } from './index.js';
 import { agentToken } from './server/sandboxes/agent-client.js';
 
 /** A credential as a harness hands it over: the placeholder the sandbox sees, the real value. */
@@ -404,12 +405,48 @@ describe('the service', () => {
       'x-ai-sdk-sandbox-token': 'shared-secret',
     });
     expect((await fetch(`${fake.url}/health`)).status).toBe(200);
+    expect((await fetch(`${fake.url}/v1/sandboxes`)).status).toBe(401);
+    await expect(listGceSandboxes({ url: fake.url, auth: 'none' })).rejects.toBeInstanceOf(
+      HarnessSandboxAuthenticationError,
+    );
+    expect(
+      (await listGceSandboxes({ url: fake.url, auth: 'none', serviceToken: 'shared-secret' }))
+        .sandboxes,
+    ).toHaveLength(1);
 
     const answer = await upgrade(
       Number(new URL(fake.url).port),
       'GET /v1/sandboxes/box/ports/4000 HTTP/1.1\r\nHost: x\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n',
     );
     expect(answer).toMatch(/^HTTP\/1.1 401/);
+  });
+
+  it('lists by labels that cannot widen the filter, and shows none of the labels of the package', async () => {
+    fake = await startFakeService();
+    await createGceNetworkSandboxSession({
+      url: fake.url,
+      auth: 'none',
+      sandboxId: 'box',
+      labels: { env: 'prod' },
+    });
+    const list = (query: string) => fetch(`${fake.url}/v1/sandboxes?${query}`);
+
+    for (const query of [
+      `labels.env=${encodeURIComponent('prod" OR labels.ai-sdk-sandbox="pool')}`,
+      `labels.${encodeURIComponent('env = "prod") OR (labels.env')}=prod`,
+      `labels.env=${encodeURIComponent('prod*')}`,
+      'labels.__proto__=x',
+      'labels.ai-sdk-sandbox=sandbox',
+      'labels.env=prod&labels.env=dev',
+    ]) {
+      expect((await list(query)).status, query).toBe(400);
+    }
+    const constructor = (await (await list('labels.constructor=x')).json()) as SandboxList;
+    expect(constructor.sandboxes).toEqual([]);
+
+    const { sandboxes } = await listGceSandboxes({ url: fake.url, auth: 'none' });
+    expect(Object.keys(sandboxes[0]?.labels ?? {})).toEqual(['env']);
+    expect(JSON.stringify(sandboxes)).not.toMatch(/ai-sdk-|metadata|networkIP|token|secret/i);
   });
 
   it('refuses a name a Compute Engine instance could not take', async () => {

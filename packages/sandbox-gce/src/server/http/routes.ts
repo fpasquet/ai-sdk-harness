@@ -78,7 +78,9 @@ function timeOf(request: IncomingMessage, key: string): number | undefined {
  */
 function labelsOf(request: IncomingMessage): Record<string, string> {
   const query = new URL(request.url ?? '/', 'http://service').searchParams;
-  const labels: Record<string, string> = {};
+  // No prototype: `labels.__proto__` or `labels.constructor` are keys like any other, which the
+  // check of the labels refuses or keeps, never a property of Object.
+  const labels: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [key, value] of query) {
     if (!key.startsWith('labels.')) continue;
     const label = key.slice('labels.'.length);
