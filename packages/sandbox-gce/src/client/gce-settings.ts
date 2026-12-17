@@ -185,6 +185,20 @@ export interface GceSandboxLookupSettings extends GceConnectionSettings {
   abortSignal?: AbortSignal;
 }
 
+/** Options of `listGceSandboxes()`: the service, and the labels the sandboxes hold. */
+export interface GceSandboxListSettings extends GceConnectionSettings {
+  /**
+   * Only the sandboxes holding every one of these labels, as they were created with
+   * (`labels` of `createGceNetworkSandboxSession()`): Compute Engine filters them. The machines of
+   * the warm pool, which hold none until a sandbox takes them, are then left out.
+   *
+   * @defaultValue every sandbox, and every machine of the warm pool
+   */
+  labels?: Readonly<Record<string, string>>;
+  /** Aborts the call. */
+  abortSignal?: AbortSignal;
+}
+
 /** Options of `getGceSandboxMetrics()`: the sandbox, and since when. */
 export interface GceSandboxMetricsSettings extends GceSandboxLookupSettings {
   /**

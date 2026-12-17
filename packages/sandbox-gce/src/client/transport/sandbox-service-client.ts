@@ -9,6 +9,7 @@ import type {
   SandboxDescription,
   SandboxEgressUsage,
   SandboxInfo,
+  SandboxList,
   SandboxMetrics,
   SandboxNetwork,
   SandboxReport,
@@ -179,6 +180,27 @@ export class SandboxServiceClient {
   async describe(name: string, abortSignal?: AbortSignal): Promise<SandboxInfo | undefined> {
     const response = await this.call('GET', `v1/sandboxes/${name}`, { abortSignal, accept: [404] });
     return response.status === 404 ? undefined : ((await response.json()) as SandboxInfo);
+  }
+
+  /**
+   * The sandboxes of the service, running or stopped, and the machines of its warm pool no sandbox
+   * took: only the sandboxes holding every label of `labels` when given, and no machine of the
+   * pool then.
+   */
+  async list({
+    labels = {},
+    abortSignal,
+  }: {
+    labels?: Readonly<Record<string, string>>;
+    abortSignal?: AbortSignal;
+  } = {}): Promise<SandboxList> {
+    const query = new URLSearchParams(
+      Object.entries(labels).map(([key, value]) => [`labels.${key}`, value]),
+    ).toString();
+    const response = await this.call('GET', `v1/sandboxes${query === '' ? '' : `?${query}`}`, {
+      abortSignal,
+    });
+    return (await response.json()) as SandboxList;
   }
 
   /**

@@ -1,7 +1,9 @@
 import type {
   MetricSample,
+  PoolMachineInfo,
   SandboxEgressUsage,
   SandboxInfo,
+  SandboxList,
   SandboxMetrics,
   SandboxReport,
   SandboxTimings,
@@ -13,6 +15,20 @@ import type {
  * `describe()` of a session answer, running or stopped.
  */
 export type GceSandboxInfo = SandboxInfo;
+
+/**
+ * A machine of the service's warm pool no sandbox took yet, booted from a template ahead of the
+ * creation that will take it, and billed meanwhile: whether it was prepared for a sandbox likely to
+ * come (`prepareGceSandboxService()`), deleted unused after 15 minutes, or kept by
+ * `SANDBOX_WARM_POOL`, after 24 hours, and whether its deletion started already.
+ */
+export type GceSandboxPoolMachine = PoolMachineInfo;
+
+/**
+ * The sandboxes of a service, each a {@link GceSandboxInfo}, and the machines of its warm pool no
+ * sandbox took, each a {@link GceSandboxPoolMachine}: what `listGceSandboxes()` answers.
+ */
+export type GceSandboxList = SandboxList;
 
 /**
  * How long the creation or the resume of a sandbox took on the service, in milliseconds, step by

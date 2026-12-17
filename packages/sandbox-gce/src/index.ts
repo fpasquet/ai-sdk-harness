@@ -10,6 +10,7 @@ export type {
   GceNetworkSandboxSessionResumeOptions,
   GcePrepareSettings,
   GceSandboxDeletionSettings,
+  GceSandboxListSettings,
   GceSandboxLookupSettings,
   GceSandboxMetricsSettings,
   GceTemplateDeletionSettings,
@@ -18,8 +19,10 @@ export type {
 export type {
   GceSandboxEgressUsage,
   GceSandboxInfo,
+  GceSandboxList,
   GceSandboxMetrics,
   GceSandboxMetricSample,
+  GceSandboxPoolMachine,
   GceSandboxReport,
   GceSandboxTimings,
 } from './client/gce-usage.js';
@@ -31,6 +34,7 @@ export {
   gceSandboxTemplateExists,
   getGceSandboxMetrics,
   getGceSandboxUsage,
+  listGceSandboxes,
   prepareGceSandboxService,
   resumeGceNetworkSandboxSession,
 } from './client/lifecycle/create-session.js';

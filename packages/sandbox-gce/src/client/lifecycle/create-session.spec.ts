@@ -26,6 +26,7 @@ import {
   gceSandboxTemplateExists,
   getGceSandboxMetrics,
   getGceSandboxUsage,
+  listGceSandboxes,
   prepareGceSandboxService,
   resumeGceNetworkSandboxSession,
 } from '../../index.js';
@@ -553,6 +554,42 @@ describe('the lifecycle of a Compute Engine sandbox', () => {
     await expect(describeGceSandbox({ ...options(), sandboxId: 'box' })).rejects.toBeInstanceOf(
       GceSandboxNotFoundError,
     );
+  });
+
+  it('is listed among the sandboxes of the service, by its labels too, running or stopped', async () => {
+    const kept = await createGceNetworkSandboxSession({
+      ...options(),
+      sandboxId: 'kept',
+      labels: { env: 'prod', owner: 'u-1' },
+    });
+    await createGceNetworkSandboxSession({
+      ...options(),
+      sandboxId: 'other',
+      labels: { env: 'dev' },
+    });
+    await kept.stop();
+
+    const { sandboxes, pool } = await listGceSandboxes(options());
+    expect(sandboxes.map(({ name, status }) => [name, status])).toEqual([
+      ['kept', 'TERMINATED'],
+      ['other', 'RUNNING'],
+    ]);
+    expect(sandboxes[0]).toEqual(await describeGceSandbox({ ...options(), sandboxId: 'kept' }));
+    expect(pool).toEqual([]);
+
+    const prod = await listGceSandboxes({ ...options(), labels: { env: 'prod' } });
+    expect(prod.sandboxes.map(({ name, labels }) => [name, labels])).toEqual([
+      ['kept', { env: 'prod', owner: 'u-1' }],
+    ]);
+    expect(
+      (await listGceSandboxes({ ...options(), labels: { env: 'prod', owner: 'u-2' } })).sandboxes,
+    ).toEqual([]);
+
+    await expect(listGceSandboxes({ ...options(), labels: { Env: 'prod' } })).rejects.toThrow(
+      'Invalid label key "Env"',
+    );
+    const refused = await fetch(`${fake.url}/v1/sandboxes?labels.ai-sdk-sandbox=pool`);
+    expect(refused.status).toBe(400);
   });
 
   it('is refused with a capacity error beyond the most sandboxes the service runs', async () => {
