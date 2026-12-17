@@ -72,6 +72,26 @@ function timeOf(request: IncomingMessage, key: string): number | undefined {
   return time;
 }
 
+/**
+ * The labels a listing is filtered by, from the query: each `labels.<key>=<value>`, as Compute
+ * Engine names them in its own filters.
+ */
+function labelsOf(request: IncomingMessage): Record<string, string> {
+  const query = new URL(request.url ?? '/', 'http://service').searchParams;
+  // No prototype: `labels.__proto__` or `labels.constructor` are keys like any other, which the
+  // check of the labels refuses or keeps, never a property of Object.
+  const labels: Record<string, string> = Object.create(null) as Record<string, string>;
+  for (const [key, value] of query) {
+    if (!key.startsWith('labels.')) continue;
+    const label = key.slice('labels.'.length);
+    if (labels[label] !== undefined && labels[label] !== value) {
+      throw new HttpError(400, `The label "${label}" is given twice, with two values.`);
+    }
+    labels[label] = value;
+  }
+  return labels;
+}
+
 const SANDBOX = '/v1/sandboxes/([^/]+)';
 
 const route = (method: string, path: RegExp, handle: Handler): Route => ({ method, path, handle });
@@ -98,6 +118,11 @@ export const ROUTES: Route[] = [
     });
     return NO_CONTENT;
   }),
+  // Beyond `ai-sdk-sandbox-cloud-run`'s API: the sandboxes, and the machines of the warm pool.
+  route('GET', /^\/v1\/sandboxes$/, async ({ sandboxes, request }) => ({
+    status: 200,
+    body: await sandboxes.list({ labels: labelsOf(request) }),
+  })),
   route('POST', /^\/v1\/sandboxes$/, async ({ sandboxes, request }) => {
     const { name, ...options } = await network(request);
     return { status: 201, body: await sandboxes.create(name ?? '', options) };

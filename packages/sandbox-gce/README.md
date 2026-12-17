@@ -724,7 +724,7 @@ Its limits:
 
 `fork()` lets several harness sessions run side by side in one machine, each with a bridge on its own port, as with `ai-sdk-sandbox-cloud-run`.
 
-`deleteGceSandbox({ url, sandboxId })` deletes a sandbox by its id, its machine and its disk, without a session: a stopped one is deleted as it is, where `destroy()` needs a session, which resumes it, starting the machine for a minute only to delete it. A sandbox that does not exist, or no longer does, is no error. It is the `remove` of `sandboxPerSession()` of [`ai-sdk-harness-sessions`](https://ai-sdk-harness.pages.dev/docs/packages/harness-sessions#sandboxes), for the sessions closed while suspended.
+`deleteGceSandbox({ url, sandboxId })` deletes a sandbox by its id, its machine and its disk, without a session: a stopped one is deleted as it is, where `destroy()` needs a session, which resumes it, starting the machine for a minute only to delete it. A sandbox that does not exist, or no longer does, is no error. It is the `remove` of `sandboxPerSession()` of [`ai-sdk-harness-sessions`](https://ai-sdk-harness.pages.dev/docs/packages/harness-sessions#sandboxes), for the sessions closed while suspended. `listGceSandboxes({ url })` lists the sandboxes the service holds, to find those to delete: see [Every sandbox of the service](#every-sandbox-of-the-service).
 
 ## Options
 
@@ -866,6 +866,32 @@ const machine = await describeGceSandbox({ url, sandboxId: 'box' });
 ```
 
 `provisioningModel` is what the machine is billed as: a service of Spot machines (`SANDBOX_SPOT`) creates or starts a standard one when the zone has no Spot capacity left (`SANDBOX_SPOT_FALLBACK`), and `spotFallback` says so. The machine of a sandbox taken from the warm pool (`fromPool`) was made before the sandbox took it: `creationTimestamp` is the pool's. `labels` leaves the package's own out. It throws `GceSandboxNotFoundError` once the sandbox is deleted: Compute Engine deletes the machine some 50 s after the deletion returns, and it is answered `STOPPING` meanwhile, as a stopped one is until it is `TERMINATED`, its `lastStopTimestamp` set then. A service of an earlier version answers 405.
+
+### Every sandbox of the service
+
+`listGceSandboxes({ url })` reads from Compute Engine every sandbox of the service, running or stopped, without starting any, each as `describeGceSandbox()` describes it, by name, and the machines of its warm pool no sandbox took yet, oldest first: what an application reads to find the sandboxes whose owner it no longer has, the machines that have run for too long, or what the pool costs. `labels` keeps only the sandboxes holding each of them, which Compute Engine filters, and leaves the pool out, whose machines hold no label of yours until a sandbox takes them:
+
+```ts
+import { deleteGceSandbox, listGceSandboxes } from 'ai-sdk-sandbox-gce';
+
+const { sandboxes, pool } = await listGceSandboxes({ url, labels: { env: 'prod' } });
+// sandboxes: [{ name: 'box', instance: 'sbx-box', status: 'RUNNING',
+//   creationTimestamp: '2026-11-25T10:00:00.000-08:00',
+//   lastStartTimestamp: '2026-11-25T10:00:20.000-08:00', fromPool: false,
+//   labels: { env: 'prod', owner: 'u-42' }, … }]
+// pool: [] with labels; without, [{ instance: 'sbx-pool-1a2b3c4d', status: 'RUNNING',
+//   creationTimestamp: '…', template: 'ai-sdk-harness-template-…', prepared: false, retired: false, … }]
+
+const day = 24 * 3_600_000;
+for (const sandbox of sandboxes) {
+  const started = Date.parse(sandbox.lastStartTimestamp ?? '');
+  if (sandbox.status === 'RUNNING' && Date.now() - started > day) {
+    await deleteGceSandbox({ url, sandboxId: sandbox.name });
+  }
+}
+```
+
+A machine is the service's when it holds the package's label (`ai-sdk-sandbox`) and its name starts with the service's prefix (`SANDBOX_INSTANCE_PREFIX`): the egress proxy's machine, and those of another service of another prefix in the same zone, are not listed. A template's builder, named `ai-sdk-harness-template-…`, is a sandbox while it builds, deleted once its template is saved. A sandbox being deleted is listed `STOPPING` for some 50 s, as `describeGceSandbox()` answers it. The machines of the pool cost while they run, as a sandbox does, and the service deletes them itself: a `prepared` one (`prepareGceSandboxService()`) after 15 minutes unused, the others after 24 hours, and a `retired` one is on its way out already. It takes `compute.instances.list`, which the service's role holds; a service of an earlier version answers 405.
 
 ### How long it took
 

@@ -55,6 +55,23 @@ What it answers, `GceSandboxInfo`:
 
 <AutoTypeTable path="packages/sandbox-gce/src/protocol/api.ts" name="SandboxInfo" />
 
+## `listGceSandboxes(options)`
+
+Every sandbox of the service, running or stopped, without starting any, each a `GceSandboxInfo` as `describeGceSandbox()` answers it, by name, and the machines of its warm pool no sandbox took, oldest first. With `labels`, only the sandboxes holding each of them, and no machine of the pool. A service of an earlier version answers 405.
+
+<AutoTypeTable
+  path="packages/sandbox-gce/src/client/gce-settings.ts"
+  name="GceSandboxListSettings"
+/>
+
+What it answers, `GceSandboxList`:
+
+<AutoTypeTable path="packages/sandbox-gce/src/protocol/api.ts" name="SandboxList" />
+
+Each machine of the pool, `GceSandboxPoolMachine`:
+
+<AutoTypeTable path="packages/sandbox-gce/src/protocol/api.ts" name="PoolMachineInfo" />
+
 ## `getGceSandboxUsage(options)`
 
 What the connections of the running sandbox carried through the egress proxy since its creation or its last resume, counted outside its machine. `usage()` of a session answers the same. It takes the options of `describeGceSandbox()`.

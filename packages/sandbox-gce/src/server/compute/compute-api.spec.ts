@@ -106,6 +106,16 @@ describe('the Compute Engine API', () => {
     ]);
   });
 
+  it('lists the instances holding several labels, Compute Engine filtering them', async () => {
+    answers.push({ items: [{ name: 'a', status: 'RUNNING' }] });
+
+    await api().listInstances('ai-sdk-sandbox', 'sandbox', { team: 'web', env: '' });
+
+    expect(calls.map((call) => decodeURIComponent(call.replaceAll('+', ' ')))).toEqual([
+      'GET /projects/p/zones/z/instances?filter=(labels.ai-sdk-sandbox = "sandbox") (labels.team = "web") (labels.env = "")',
+    ]);
+  });
+
   it('reports a failed operation with its status', async () => {
     answers.push({
       name: 'op',

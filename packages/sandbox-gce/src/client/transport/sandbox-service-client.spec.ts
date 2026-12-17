@@ -77,6 +77,19 @@ describe('SandboxServiceClient', () => {
     ]);
   });
 
+  it('lists the sandboxes, by labels in the query when given', async () => {
+    const client = new SandboxServiceClient(url);
+    answer = { status: 200, body: JSON.stringify({ sandboxes: [], pool: [] }) };
+
+    await expect(client.list()).resolves.toEqual({ sandboxes: [], pool: [] });
+    await client.list({ labels: { env: 'prod', owner: '' } });
+
+    expect(requests).toEqual([
+      'GET /v1/sandboxes',
+      'GET /v1/sandboxes?labels.env=prod&labels.owner=',
+    ]);
+  });
+
   it('turns a refusal of IAM into an authentication error', async () => {
     answer = { status: 403, body: 'Forbidden' };
     const client = new SandboxServiceClient(url);

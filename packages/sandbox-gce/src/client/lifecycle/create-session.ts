@@ -7,12 +7,18 @@ import type {
   GceNetworkSandboxSessionResumeOptions,
   GcePrepareSettings,
   GceSandboxDeletionSettings,
+  GceSandboxListSettings,
   GceSandboxLookupSettings,
   GceSandboxMetricsSettings,
   GceTemplateDeletionSettings,
   GceTemplateLookupSettings,
 } from '../gce-settings.js';
-import type { GceSandboxEgressUsage, GceSandboxInfo, GceSandboxMetrics } from '../gce-usage.js';
+import type {
+  GceSandboxEgressUsage,
+  GceSandboxInfo,
+  GceSandboxList,
+  GceSandboxMetrics,
+} from '../gce-usage.js';
 
 import { labelsProblem } from '../../protocol/labels.js';
 import { GceSandboxNotFoundError } from '../errors/gce-sandbox-not-found-error.js';
@@ -247,6 +253,23 @@ export async function describeGceSandbox(
   const info = await clientOf(options).describe(sandboxId, abortSignal);
   if (info === undefined) throw new GceSandboxNotFoundError(sandboxId);
   return info;
+}
+
+/**
+ * The sandboxes of the service, running or stopped, without starting any, each as
+ * {@link describeGceSandbox} describes it, by name, and the machines of its warm pool no sandbox
+ * took, oldest first: what an application reads to find the sandboxes it no longer has a use for,
+ * those whose machine has run for too long, or what the pool costs. With `labels`, only the
+ * sandboxes holding each of them, and no machine of the pool. Read from Compute Engine at each
+ * call: a sandbox being deleted is answered `STOPPING` for some 50 s, and a template's builder is
+ * a sandbox while it builds. A service of an earlier version fails it with `GceSandboxServiceError`
+ * (405).
+ */
+export async function listGceSandboxes(options: GceSandboxListSettings): Promise<GceSandboxList> {
+  const { labels, abortSignal } = options;
+  if (abortSignal?.aborted) throw abortReason(abortSignal);
+  assertLabels(labels);
+  return clientOf(options).list({ labels, abortSignal });
 }
 
 /**

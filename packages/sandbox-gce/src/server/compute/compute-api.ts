@@ -121,12 +121,27 @@ export class ComputeApi {
     return this.read<Instance>(this.zonal(`instances/${name}`));
   }
 
-  /** The instances of the zone whose label `key` is `value`, every page of them. */
-  async listInstances(key: string, value: string): Promise<Instance[]> {
+  /**
+   * The instances of the zone whose label `key` is `value`, and that hold every label of `more`
+   * too, every page of them: Compute Engine filters them, not the service. The labels' keys and
+   * values are checked first (`labelsProblem()`): none holds a quote.
+   */
+  async listInstances(
+    key: string,
+    value: string,
+    more: Readonly<Record<string, string>> = {},
+  ): Promise<Instance[]> {
     const instances: Instance[] = [];
+    const labels: [string, string][] = [[key, value], ...Object.entries(more)];
+    const expressions = labels.map(([label, wanted]) => `labels.${label} = "${wanted}"`);
+    // One expression as it is, several each in parentheses: Compute Engine ANDs them.
+    const filter =
+      expressions.length === 1
+        ? expressions.join('')
+        : expressions.map((expression) => `(${expression})`).join(' ');
     let pageToken: string | undefined;
     do {
-      const query = new URLSearchParams({ filter: `labels.${key} = "${value}"` });
+      const query = new URLSearchParams({ filter });
       if (pageToken !== undefined) query.set('pageToken', pageToken);
       const page = (await this.read<{ items?: Instance[]; nextPageToken?: string }>(
         `${this.zonal('instances')}?${query.toString()}`,

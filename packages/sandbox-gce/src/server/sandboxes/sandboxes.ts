@@ -6,9 +6,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Logger } from '../../common/logger.js';
 import type {
   CapacityRefusal,
+  PoolMachineInfo,
   SandboxDescription,
   SandboxEgressUsage,
   SandboxInfo,
+  SandboxList,
   SandboxMetrics,
   SandboxNetwork,
   SandboxReport,
@@ -595,6 +597,45 @@ export class Sandboxes {
     this.assertSandboxName(name);
     const instance = await this.instanceOf(name);
     if (instance === undefined) throw new HttpError(404, `No sandbox "${name}".`);
+    return this.infoOf(name, instance);
+  }
+
+  /**
+   * The sandboxes of the service, running or stopped, by name, each as {@link describe} describes
+   * it, and the machines of its warm pool no sandbox took, oldest first. With `labels`, only the
+   * sandboxes holding each of them, which Compute Engine filters, and no machine of the pool, which
+   * holds no caller's label until taken. A machine is the service's when it holds the package's
+   * label and is named after the service's prefix: the egress proxy's machine and those of a
+   * service of another prefix are left out. A template's builder is a sandbox while it builds.
+   */
+  async list({
+    labels = {},
+  }: { labels?: Readonly<Record<string, string>> } = {}): Promise<SandboxList> {
+    assertLabels(labels);
+    const filtered = Object.keys(labels).length > 0;
+    const [machines, pool] = await Promise.all([
+      this.options.compute.listInstances(LABEL, 'sandbox', labels),
+      filtered ? Promise.resolve([]) : this.poolMachines(),
+    ]);
+    const sandboxes = machines.flatMap((instance) => {
+      const name = this.sandboxOf(instance);
+      const wanted =
+        name !== undefined &&
+        instance.name.startsWith(this.options.instancePrefix) &&
+        this.holds(instance, name) &&
+        Object.entries(labels).every(([key, value]) => instance.labels?.[key] === value);
+      return wanted ? [this.infoOf(name, instance)] : [];
+    });
+    return {
+      sandboxes: sandboxes.sort((a, b) => a.name.localeCompare(b.name)),
+      pool: pool
+        .sort((a, b) => createdAt(a) - createdAt(b))
+        .map((machine) => this.poolInfoOf(machine)),
+    };
+  }
+
+  /** The machine `instance` of the sandbox `name`, as Compute Engine describes it. */
+  private infoOf(name: string, instance: Instance): SandboxInfo {
     const model = provisioningModelOf(instance);
     const diskSizeGb = Number(instance.disks?.find(({ boot }) => boot === true)?.diskSizeGb);
     const labels = instance.labels ?? {};
@@ -615,6 +656,24 @@ export class Sandboxes {
       labels: Object.fromEntries(
         Object.entries(labels).filter(([key]) => !key.startsWith(RESERVED_LABEL_PREFIX)),
       ),
+    };
+  }
+
+  /** The machine `machine` of the warm pool, no sandbox's yet, as Compute Engine describes it. */
+  private poolInfoOf(machine: Instance): PoolMachineInfo {
+    const labels = machine.labels ?? {};
+    return {
+      instance: machine.name,
+      zone: this.options.zone,
+      status: machine.status,
+      creationTimestamp: machine.creationTimestamp,
+      lastStartTimestamp: machine.lastStartTimestamp,
+      provisioningModel: provisioningModelOf(machine),
+      machineType: machine.machineType?.split('/').at(-1) ?? this.options.machine.machineType,
+      image: labels[IMAGE_LABEL],
+      template: labels[POOL_TEMPLATE_LABEL],
+      prepared: labels[PREPARED_LABEL] !== undefined,
+      retired: labels[RETIRED_LABEL] !== undefined,
     };
   }
 
