@@ -27,6 +27,8 @@ interface Context {
   params: string[];
   request: IncomingMessage;
   response: ServerResponse;
+  /** The longest a command's output is streamed by the service. */
+  streamMaxMs?: number;
 }
 
 /** A route handles its request, or streams its own answer and replies with nothing. */
@@ -170,8 +172,12 @@ export const ROUTES: Route[] = [
   route(
     'POST',
     new RegExp(`^${SANDBOX}/exec$`),
-    async ({ sandboxes, params: [name = ''], request, response }) => {
-      await execRelay(sandboxes, name, { request, response });
+    async ({ sandboxes, params: [name = ''], request, response, streamMaxMs }) => {
+      await execRelay(sandboxes, name, {
+        request,
+        response,
+        ...(streamMaxMs !== undefined && { maxMs: streamMaxMs }),
+      });
       return undefined;
     },
   ),

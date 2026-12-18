@@ -7,6 +7,9 @@ import type { Sandboxes } from '../sandboxes/sandboxes.js';
 import { readCommandLine } from '../../common/command-line.js';
 import { HttpError } from '../../common/http-error.js';
 
+/** 55 minutes: under Cloud Run's longest request timeout, an hour. */
+export const DEFAULT_STREAM_MAX_MS = 55 * 60_000;
+
 /** The agent's error, as its JSON says it. */
 async function errorOf(answer: IncomingMessage): Promise<HttpError> {
   const chunks: Buffer[] = [];
@@ -28,11 +31,19 @@ async function errorOf(answer: IncomingMessage): Promise<HttpError> {
  * the line alone: the input is written by requests of their own); the answer streams the
  * agent's frames, the process named in `X-Process-Id`. The process outlives the request: Cloud Run
  * cuts any request after its timeout, and the caller then waits for its exit by id.
+ *
+ * Cut by the relay itself after `maxMs` too. Cloud Run tells the service neither of a caller gone
+ * nor of a request it cut: without it, the relay would hold the agent's stream as long as the
+ * process runs, a harness bridge's for its whole session, and the machine would never seem idle.
  */
 export async function execRelay(
   sandboxes: Sandboxes,
   name: string,
-  { request, response }: { request: IncomingMessage; response: ServerResponse },
+  {
+    request,
+    response,
+    maxMs = DEFAULT_STREAM_MAX_MS,
+  }: { request: IncomingMessage; response: ServerResponse; maxMs?: number },
 ): Promise<void> {
   const { command, line, rest } = await readCommandLine(request);
   const agent = await sandboxes.agent(name);
@@ -56,5 +67,15 @@ export async function execRelay(
   // Either side gone, the other is let go. The agent stopping mid-command (restarted, its machine
   // stopping), the answer is cut rather than ended: the caller, its exit frame never coming, then
   // waits for the process by id. The caller gone, the process runs on, its exit kept by id.
-  await pipeline(answer, response).catch(() => undefined);
+  const cut = setTimeout(() => {
+    response.destroy();
+    answer.destroy();
+    call.request.destroy();
+  }, maxMs);
+  cut.unref();
+  try {
+    await pipeline(answer, response).catch(() => undefined);
+  } finally {
+    clearTimeout(cut);
+  }
 }

@@ -20,6 +20,12 @@ export interface ServiceOptions extends SandboxesOptions {
    * lock, should the service ever be deployed open by mistake.
    */
   serviceToken?: string;
+  /**
+   * The longest the service streams a command's output, in milliseconds: beyond, it cuts the
+   * answer, the caller then waits for the exit by id. 55 minutes by default. Keep it under Cloud
+   * Run's request timeout: a caller gone holds its machine on this long at most.
+   */
+  streamMaxMs?: number;
 }
 
 /** The sandbox service: its HTTP server, and the sandboxes it drives. */
@@ -75,7 +81,13 @@ async function handle(
   }
   const params = (route.path.exec(path) ?? []).slice(1).map((param) => decodeURIComponent(param));
   try {
-    const reply = await route.handle({ sandboxes: options.sandboxes, params, request, response });
+    const reply = await route.handle({
+      sandboxes: options.sandboxes,
+      params,
+      request,
+      response,
+      ...(options.streamMaxMs !== undefined && { streamMaxMs: options.streamMaxMs }),
+    });
     if (reply !== undefined) send(response, reply);
   } catch (error) {
     fail(response, error, (message) =>
