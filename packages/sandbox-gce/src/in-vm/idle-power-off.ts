@@ -23,7 +23,7 @@ export interface IdlePowerOffSettings {
 }
 
 /** Powers the machine off as root, through systemd: the guest halts, and Compute Engine stops it. */
-function systemPowerOff(logger: Logger): void {
+export function systemPowerOff(logger: Logger): void {
   execFile('systemctl', ['poweroff'], (error) => {
     if (error !== null) logger.error(`The machine could not be powered off: ${error.message}`);
   });

@@ -60,6 +60,11 @@ export interface MachineSettings {
    * service or the application do, its disk kept. No limit without it.
    */
   maxRunSeconds?: number;
+  /**
+   * The minutes a machine may go without a call nor a connection to one of its ports before its
+   * agent powers it off, disk kept: a sandbox its application left running. Never without it.
+   */
+  idleStopMinutes?: number;
 }
 
 /** How the sandboxes are made: the service's to give. */
@@ -1417,10 +1422,12 @@ export class Sandboxes {
     // The registration runs alongside the boot: only what it took beyond it follows the boot.
     const registerAfterBootMs = Math.min(registerMs, Date.now() - waiting - bootMs);
     const configuring = Date.now();
+    const { idleStopMinutes } = this.options.machine;
     const { home, workingDirectory } = await agent.configure({
       proxy: this.options.proxyUrl,
       baseUrls,
       nodeUseEnvProxy: network.nodeUseEnvProxy ?? this.options.network.nodeUseEnvProxy,
+      ...(idleStopMinutes !== undefined && { idleStopMinutes }),
     });
     return {
       description: { name, home, workingDirectory },

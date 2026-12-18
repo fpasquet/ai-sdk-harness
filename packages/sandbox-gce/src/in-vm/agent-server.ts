@@ -47,6 +47,8 @@ export function createAgentServer(settings: AgentSettings): AgentServer {
       send(response, { status: 401, body: { error: 'The agent token is missing or wrong.' } });
       return;
     }
+    // Until the answer is sent, or its caller gone: a command's output streams as long as either.
+    response.once('close', agent.inUse());
     agent.handle(request, response, path).then(
       (reply) => {
         if (reply !== undefined) send(response, reply);
@@ -60,8 +62,11 @@ export function createAgentServer(settings: AgentSettings): AgentServer {
 
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => socket.destroy());
-    if (trusted(request)) forwardPort(request, socket, head);
-    else socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    if (trusted(request)) {
+      socket.once('close', agent.inUse());
+      forwardPort(request, socket, head);
+    } else
+      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
   });
 
   return {
