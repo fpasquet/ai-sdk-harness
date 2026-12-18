@@ -63,7 +63,10 @@ export function createAgentServer(settings: AgentSettings): AgentServer {
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => socket.destroy());
     if (trusted(request)) {
-      socket.once('close', agent.inUse());
+      // Its caller gone, half closed or not: the port's end may hold the other half open.
+      const done = agent.inUse();
+      socket.once('end', done);
+      socket.once('close', done);
       forwardPort(request, socket, head);
     } else
       socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');

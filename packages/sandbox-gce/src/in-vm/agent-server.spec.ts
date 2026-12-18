@@ -1,6 +1,8 @@
 import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer, request } from 'node:http';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -144,6 +146,43 @@ describe('the agent of a sandbox nobody uses', () => {
     caller.abort();
     await sleep(400);
     expect(powerOff).toHaveBeenCalledOnce();
+  });
+
+  it("keeps it on while a connection to one of its ports is open, a harness bridge's", async () => {
+    const powerOff = vi.fn();
+    const url = await configuredAgent(powerOff, 2);
+    // What listens in the machine: a server that answers the upgrade and holds the connection.
+    const bridge = createServer();
+    const held: Duplex[] = [];
+    bridge.on('upgrade', (_request, socket: Duplex) => {
+      held.push(socket);
+      socket.write(
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n',
+      );
+    });
+    await new Promise<void>((resolve) => bridge.listen(0, '127.0.0.1', resolve));
+    const port = (bridge.address() as AddressInfo).port;
+
+    const tunnel = await new Promise<Duplex>((resolve, reject) => {
+      const upgrading = request(`${url}/v1/ports/${port}/`, {
+        headers: {
+          'x-ai-sdk-sandbox-agent-token': token,
+          Connection: 'Upgrade',
+          Upgrade: 'websocket',
+        },
+      });
+      upgrading.on('upgrade', (_response, socket) => resolve(socket));
+      upgrading.on('error', reject);
+      upgrading.end();
+    });
+    await sleep(500);
+    expect(powerOff).not.toHaveBeenCalled();
+
+    tunnel.destroy();
+    await sleep(400);
+    expect(powerOff).toHaveBeenCalledOnce();
+    for (const socket of held) socket.destroy();
+    await new Promise<void>((resolve) => bridge.close(() => resolve()));
   });
 
   it('refuses minutes that are not a positive integer', async () => {
