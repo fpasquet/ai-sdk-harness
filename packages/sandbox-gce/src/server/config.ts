@@ -114,7 +114,19 @@ function machineSettings(env: Environment, project: string): MachineSettings {
     spot: env['SANDBOX_SPOT'] === 'true',
     spotFallback: env['SANDBOX_SPOT_FALLBACK'] !== 'false',
     maxRunSeconds: maxRunSeconds(env['SANDBOX_MAX_RUN_HOURS']),
+    idleStopMinutes: idleStopMinutes(env['SANDBOX_IDLE_STOP_MINUTES']),
   };
+}
+
+/** `SANDBOX_IDLE_STOP_MINUTES`, a positive integer: machines never stop by themselves when unset. */
+function idleStopMinutes(value: string | undefined): number | undefined {
+  const text = nonEmpty(value);
+  if (text === undefined) return undefined;
+  const minutes = Number(text);
+  if (!Number.isInteger(minutes) || minutes < 1) {
+    throw new Error(`SANDBOX_IDLE_STOP_MINUTES: \`${text}\` is not a positive number of minutes.`);
+  }
+  return minutes;
 }
 
 /**
@@ -282,5 +294,17 @@ export async function sandboxesConfig(env: Environment, logger: Logger): Promise
     proxyInstance: nonEmpty(env['SANDBOX_PROXY_INSTANCE']),
     ...speedSettings(env, logger),
     serviceToken: serviceToken(env, logger),
+    ...streamMaxMs(env['SANDBOX_STREAM_MAX_MINUTES']),
   };
+}
+
+/** `SANDBOX_STREAM_MAX_MINUTES`, a positive integer: the service's own default when unset. */
+function streamMaxMs(value: string | undefined): { streamMaxMs?: number } {
+  const text = nonEmpty(value);
+  if (text === undefined) return {};
+  const minutes = Number(text);
+  if (!Number.isInteger(minutes) || minutes < 1) {
+    throw new Error(`SANDBOX_STREAM_MAX_MINUTES: \`${text}\` is not a positive number of minutes.`);
+  }
+  return { streamMaxMs: minutes * 60_000 };
 }

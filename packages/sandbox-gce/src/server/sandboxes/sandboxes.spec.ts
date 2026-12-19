@@ -709,6 +709,23 @@ describe('the sandboxes of the service', () => {
     expect(insertMs + bootMs + agentMs).toBeLessThanOrEqual(totalMs);
   });
 
+  it('gives the agent the minutes its machine may idle, at the creation and at each resume', async () => {
+    agentAnswers(PROTOCOL_VERSION);
+    const configure = vi.spyOn(AgentClient.prototype, 'configure');
+    const idling = { machine: { ...machine, idleStopMinutes: 20 } };
+
+    await sandboxesOf({ ...idling, compute: computeOf([undefined, sandbox('RUNNING')]) }).create(
+      'box',
+      {},
+    );
+    await sandboxesOf({ ...idling, compute: computeOf([sandbox('RUNNING')]) }).resume('box', {});
+    await sandboxesOf({ compute: computeOf([sandbox('RUNNING')]) }).resume('box', {});
+
+    const given = configure.mock.calls.map(([config]) => config.idleStopMinutes);
+    expect(given).toEqual([20, 20, undefined]);
+    expect(configure.mock.calls[2]?.[0]).not.toHaveProperty('idleStopMinutes');
+  });
+
   it('logs each creation, resume, suspension and deletion as a structured event', async () => {
     agentAnswers(PROTOCOL_VERSION);
     const event = vi.fn();

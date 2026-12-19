@@ -42,8 +42,10 @@ describe('the relay of a command to the agent of its machine', () => {
   let agent: { server: Server; port: number };
   let relay: { server: Server; port: number };
   let answer: (request: IncomingMessage, response: ServerResponse) => void;
+  let maxMs: number | undefined;
 
   beforeEach(async () => {
+    maxMs = undefined;
     agent = await listen((request, response) => answer(request, response));
     const sandboxes = {
       agent: () =>
@@ -52,9 +54,11 @@ describe('the relay of a command to the agent of its machine', () => {
     } as unknown as Sandboxes;
     // As the service handles a route that fails.
     relay = await listen((request, response) => {
-      execRelay(sandboxes, 'box', { request, response }).catch((error: unknown) =>
-        fail(response, error, () => undefined),
-      );
+      execRelay(sandboxes, 'box', {
+        request,
+        response,
+        ...(maxMs !== undefined && { maxMs }),
+      }).catch((error: unknown) => fail(response, error, () => undefined));
     });
   });
   afterEach(async () => {
@@ -139,6 +143,28 @@ describe('the relay of a command to the agent of its machine', () => {
     caller.abort();
     await released;
 
+    expect(agentSide?.writableFinished).toBe(false);
+  });
+
+  it('cuts its answer after its longest stream, the caller then waiting by id, and lets the agent’s stream go', async () => {
+    maxMs = 200;
+    let agentSide: ServerResponse | undefined;
+    const released = new Promise<void>((resolve) => {
+      answer = (request, response) => {
+        request.resume();
+        started(response);
+        agentSide = response;
+        response.once('close', resolve);
+      };
+    });
+
+    const { frames, error } = await framesOf(await exec());
+    await released;
+
+    // As when Cloud Run cuts it: the caller, its exit frame never coming, waits by id.
+    expect(error).toBeInstanceOf(TypeError);
+    expect(frames.map(({ type }) => type)).toEqual([FrameType.Open, FrameType.Data]);
+    // The process runs on: its stream let go, not ended.
     expect(agentSide?.writableFinished).toBe(false);
   });
 });

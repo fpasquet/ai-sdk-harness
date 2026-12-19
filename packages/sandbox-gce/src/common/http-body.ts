@@ -64,6 +64,15 @@ export function optionalBoolean(body: Json, field: string): boolean | undefined 
   return value;
 }
 
+export function optionalPositiveInteger(body: Json, field: string): number | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw invalid(`\`${field}\` must be a positive integer.`);
+  }
+  return value;
+}
+
 export function requiredString(body: Json, field: string): string {
   const value = optionalString(body, field);
   if (value === undefined) throw invalid(`\`${field}\` is required.`);

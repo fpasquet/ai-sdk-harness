@@ -42,6 +42,12 @@ export interface AgentConfig {
    * through the proxy. Off without it.
    */
   nodeUseEnvProxy?: boolean;
+  /**
+   * The minutes the machine may go without a call nor a connection to one of its ports before its
+   * agent powers it off, disk kept: a sandbox whose application went away without stopping it.
+   * Never without it.
+   */
+  idleStopMinutes?: number;
 }
 
 /** Where a sandbox's commands run: the agent's answer to its configuration. */

@@ -9,12 +9,14 @@ import type { AgentConfig, AgentDescription } from '../protocol/agent.js';
 import type { SandboxMetrics } from '../protocol/api.js';
 import type { CommandSettings } from './environment.js';
 import type { IdlePowerOffSettings } from './idle-power-off.js';
+import type { IdleStop, IdleStopSettings } from './idle-stop.js';
 import type { CommandUser } from './processes.js';
 
 import { readCommandLine } from '../common/command-line.js';
 import {
   offsetOf,
   optionalBoolean,
+  optionalPositiveInteger,
   parseObject,
   readBytes,
   readJson,
@@ -28,6 +30,7 @@ import { encodeData, encodeFrame, FrameType, STDERR, STDOUT } from '../protocol/
 import { configureDocker } from './docker-proxy.js';
 import { commandEnvironment } from './environment.js';
 import { watchIdlePowerOff } from './idle-power-off.js';
+import { watchIdleStop } from './idle-stop.js';
 import { MetricsSampler } from './metrics-sampler.js';
 import { Processes } from './processes.js';
 
@@ -56,6 +59,8 @@ export interface AgentSettings extends CommandSettings {
    * machine the service booted ahead of a sandbox. Never without it.
    */
   idlePowerOff?: Omit<IdlePowerOffSettings, 'logger'>;
+  /** How the machine powers off once nobody uses it, `idleStopMinutes` of its configuration. Tests only. */
+  idleStop?: Omit<IdleStopSettings, 'logger'>;
   logger: Logger;
 }
 
@@ -72,10 +77,12 @@ function toConfig(body: Record<string, unknown>): AgentConfig {
   const proxy = requiredString(body, 'proxy');
   if (!URL.canParse(proxy)) throw new HttpError(400, '`proxy` must be a URL.');
   const nodeUseEnvProxy = optionalBoolean(body, 'nodeUseEnvProxy');
+  const idleStopMinutes = optionalPositiveInteger(body, 'idleStopMinutes');
   return {
     proxy,
     baseUrls: stringRecord(body, 'baseUrls') ?? {},
     ...(nodeUseEnvProxy !== undefined && { nodeUseEnvProxy }),
+    ...(idleStopMinutes !== undefined && { idleStopMinutes }),
   };
 }
 
@@ -88,6 +95,7 @@ export class Agent {
   readonly processes: Processes;
   private config?: AgentConfig;
   private readonly idle?: { configured(): void; stop(): void };
+  private readonly idleStop: IdleStop;
   private readonly sampler: MetricsSampler;
 
   constructor(private readonly settings: AgentSettings) {
@@ -103,16 +111,25 @@ export class Agent {
     if (settings.idlePowerOff !== undefined) {
       this.idle = watchIdlePowerOff({ ...settings.idlePowerOff, logger: settings.logger });
     }
+    this.idleStop = watchIdleStop({ ...settings.idleStop, logger: settings.logger });
     try {
       this.config = toConfig(parseObject(readFileSync(this.configFile, 'utf8')));
     } catch {
       // Not configured yet: the service does so before the first command.
     }
+    // Restarted, or booted again on its disk: the watch of the last configuration goes on.
+    this.idleStop.configure(this.config?.idleStopMinutes);
+  }
+
+  /** A call or a connection to a port begins: the machine is in use until what it returns is called. */
+  inUse(): () => void {
+    return this.idleStop.begin();
   }
 
   /** Stops the processes and the idle watch: the agent is closing. */
   async close(): Promise<void> {
     this.idle?.stop();
+    this.idleStop.stop();
     this.sampler.stop();
     await this.processes.killAll();
   }
@@ -183,6 +200,7 @@ export class Agent {
     mkdirSync(settings.stateDirectory, { recursive: true, mode: 0o700 });
     writeFileSync(this.configFile, JSON.stringify(config), { mode: 0o600 });
     this.config = config;
+    this.idleStop.configure(config.idleStopMinutes);
     return { home: settings.home, workingDirectory: settings.workingDirectory };
   }
 

@@ -47,6 +47,7 @@ describe('the service configuration', () => {
       OPENAI_BASE_URL: 'https://api.openai.com/v1',
     });
     expect(config.network.nodeUseEnvProxy).toBe(false);
+    expect(config.streamMaxMs).toBeUndefined();
   });
 
   it('takes an image of another project, a family, and the network of every sandbox', async () => {
@@ -60,6 +61,8 @@ describe('the service configuration', () => {
         SANDBOX_SPOT_FALLBACK: 'false',
         SANDBOX_MAX_RUNNING: '10',
         SANDBOX_MAX_RUN_HOURS: '1.5',
+        SANDBOX_IDLE_STOP_MINUTES: '20',
+        SANDBOX_STREAM_MAX_MINUTES: '10',
         SANDBOX_PROXY_INSTANCE: 'sandbox-proxy',
         SANDBOX_NODE_USE_ENV_PROXY: 'true',
         SANDBOX_IMAGES: 'python=family/sandbox-python, go=projects/images-project/global/images/go',
@@ -75,6 +78,8 @@ describe('the service configuration', () => {
     expect(config.machine).toMatchObject({ spot: true, spotFallback: false });
     expect(config.maxRunning).toBe(10);
     expect(config.machine.maxRunSeconds).toBe(5400);
+    expect(config.machine.idleStopMinutes).toBe(20);
+    expect(config.streamMaxMs).toBe(600_000);
     expect(config.proxyInstance).toBe('sandbox-proxy');
     expect(config.network).toEqual({
       allowedHosts: ['registry.npmjs.org', '*.github.com'],
@@ -142,6 +147,21 @@ describe('the service configuration', () => {
     await expect(
       sandboxesConfig({ ...REQUIRED, SANDBOX_MAX_RUN_HOURS: '0.001' }, silentLogger),
     ).rejects.toThrow('SANDBOX_MAX_RUN_HOURS: `0.001` is not a number of hours, 30 s at least.');
+  });
+
+  it('refuses an idle stop that is not a whole number of minutes', async () => {
+    for (const value of ['0', '1.5', 'soon']) {
+      await expect(
+        sandboxesConfig({ ...REQUIRED, SANDBOX_IDLE_STOP_MINUTES: value }, silentLogger),
+      ).rejects.toThrow(
+        `SANDBOX_IDLE_STOP_MINUTES: \`${value}\` is not a positive number of minutes.`,
+      );
+      await expect(
+        sandboxesConfig({ ...REQUIRED, SANDBOX_STREAM_MAX_MINUTES: value }, silentLogger),
+      ).rejects.toThrow(
+        `SANDBOX_STREAM_MAX_MINUTES: \`${value}\` is not a positive number of minutes.`,
+      );
+    }
   });
 
   it('says what is missing', async () => {
